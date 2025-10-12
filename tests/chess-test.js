@@ -25,6 +25,23 @@ function testBasicMoves() {
     console.log('当前轮到:', position.currentPlayer === 'w' ? '红方' : '黑方');
 }
 
+// 测试悔棋
+function testUndo() {
+    console.log('\n开始测试悔棋...');
+    const position = new Position();
+    const startFen = position.fen;
+
+    const from = new Coordinate(0, 6); // a4 红兵
+    const to = new Coordinate(0, 5);   // a5
+    const ok = position.makeMove(from, to);
+    console.log('走子结果:', ok, '新FEN:', position.fen);
+
+    const undone = position.undo();
+    console.log('悔棋结果:', undone, '回到FEN:', position.fen);
+    console.assert(undone, '应当可以悔棋');
+    console.assert(position.fen === startFen, '悔棋后 FEN 应回到起始局面');
+}
+
 // 测试将军检测
 function testCheckDetection() {
     console.log('\n开始测试将军检测...');
@@ -39,6 +56,7 @@ function testCheckDetection() {
 // 运行测试
 export function runTests() {
     testBasicMoves();
+    testUndo();
     testCheckDetection();
     console.log('\n测试完成!');
 }

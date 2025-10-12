@@ -41,14 +41,16 @@ function onPointerDown(e: PointerEvent) {
     e.preventDefault();
     e.stopPropagation();
     
-    // 如果不是当前玩家的棋子，则选择棋子
+    // 无论是否是当前玩家的棋子，都可以选择（用于显示可达位置或移动）
+    emit('select-piece', piece);
+    
+    // 只有当前玩家的棋子才能进行拖拽
     if (piece.side !== props.currentPlayer) {
         return;
     }
     
-    // 如果棋子未选中，先选中它
+    // 如果棋子未选中，选中后就返回
     if (!isSelected.value) {
-        emit('select-piece', piece);
         return;
     }
     
@@ -93,6 +95,89 @@ function onPointerUp(e: PointerEvent) {
 
 <template>
     <g class="chess-piece" @pointerdown="onPointerDown">
+        <!-- 选中状态的四个直角框 -->
+        <g v-if="isSelected">
+            <!-- 左上角 -->
+            <line
+                :x1="(dragging ? dragX : x) - outerRadius"
+                :y1="(dragging ? dragY : y) - outerRadius"
+                :x2="(dragging ? dragX : x) - outerRadius + size * 0.15"
+                :y2="(dragging ? dragY : y) - outerRadius"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            <line
+                :x1="(dragging ? dragX : x) - outerRadius"
+                :y1="(dragging ? dragY : y) - outerRadius"
+                :x2="(dragging ? dragX : x) - outerRadius"
+                :y2="(dragging ? dragY : y) - outerRadius + size * 0.15"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            
+            <!-- 右上角 -->
+            <line
+                :x1="(dragging ? dragX : x) + outerRadius"
+                :y1="(dragging ? dragY : y) - outerRadius"
+                :x2="(dragging ? dragX : x) + outerRadius - size * 0.15"
+                :y2="(dragging ? dragY : y) - outerRadius"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            <line
+                :x1="(dragging ? dragX : x) + outerRadius"
+                :y1="(dragging ? dragY : y) - outerRadius"
+                :x2="(dragging ? dragX : x) + outerRadius"
+                :y2="(dragging ? dragY : y) - outerRadius + size * 0.15"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            
+            <!-- 左下角 -->
+            <line
+                :x1="(dragging ? dragX : x) - outerRadius"
+                :y1="(dragging ? dragY : y) + outerRadius"
+                :x2="(dragging ? dragX : x) - outerRadius + size * 0.15"
+                :y2="(dragging ? dragY : y) + outerRadius"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            <line
+                :x1="(dragging ? dragX : x) - outerRadius"
+                :y1="(dragging ? dragY : y) + outerRadius"
+                :x2="(dragging ? dragX : x) - outerRadius"
+                :y2="(dragging ? dragY : y) + outerRadius - size * 0.15"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            
+            <!-- 右下角 -->
+            <line
+                :x1="(dragging ? dragX : x) + outerRadius"
+                :y1="(dragging ? dragY : y) + outerRadius"
+                :x2="(dragging ? dragX : x) + outerRadius - size * 0.15"
+                :y2="(dragging ? dragY : y) + outerRadius"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+            <line
+                :x1="(dragging ? dragX : x) + outerRadius"
+                :y1="(dragging ? dragY : y) + outerRadius"
+                :x2="(dragging ? dragX : x) + outerRadius"
+                :y2="(dragging ? dragY : y) + outerRadius - size * 0.15"
+                :stroke="getColor(piece.side)"
+                stroke-width="3"
+                stroke-linecap="round"
+            />
+        </g>
+        
         <circle
             :cx="dragging ? dragX : x"
             :cy="dragging ? dragY : y"
@@ -100,7 +185,6 @@ function onPointerUp(e: PointerEvent) {
             fill="#e6e6e6"
             :stroke="getColor(piece.side)"
             stroke-width="3"
-            :filter="isSelected ? 'drop-shadow(0 0 8px yellow)' : ''"
         />
         <circle
             :cx="dragging ? dragX : x"

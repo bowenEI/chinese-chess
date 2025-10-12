@@ -265,6 +265,10 @@ export class Piece {
             throw new Error("Unsupported language");
         }
     }
+
+    toggleSelect() {
+        this.SELECTED = !this.SELECTED;
+    }
 }
 
 /**
@@ -274,6 +278,8 @@ export class Position {
     fen: string;
     currentPlayer: string; // 当前轮到谁下棋 'w' 或 'b'
     gameStatus: string; // 游戏状态: 'playing', 'checkmate', 'stalemate'
+    // 历史局面堆栈（FEN），每次走子前压入当前 FEN，用于悔棋
+    history: string[] = [];
 
     constructor(fen?: string) {
         if (fen) {
@@ -392,6 +398,9 @@ export class Position {
         const targetPiece = this.getPieceAt(to);
         if (targetPiece && targetPiece.side === piece.side) return false;
 
+        // 记录当前局面，用于悔棋
+        this.history.push(this.fen);
+
         // 先更新FEN，传入下一方
         const nextPlayer = this.currentPlayer === 'w' ? 'b' : 'w';
         this.updateFEN(from, to, nextPlayer);
@@ -401,6 +410,20 @@ export class Position {
 
         // 检查游戏状态
         this.checkGameStatus();
+        return true;
+    }
+
+    /**
+     * 悔棋：回退到上一次走棋前的局面
+     */
+    undo(): boolean {
+        if (!this.history.length) return false;
+        const prevFen = this.history.pop() as string;
+        this.fen = prevFen;
+        const fenParts = this.fen.split(' ');
+        this.currentPlayer = fenParts[1] || 'w';
+        // 回退后默认恢复为进行中，必要时可再做精确状态判定
+        this.gameStatus = 'playing';
         return true;
     }
 

@@ -1,17 +1,18 @@
 <script setup>
-import { ref, onMounted, reactive, computed } from 'vue'
+import { ref, onMounted, reactive, computed, nextTick } from 'vue'
 import { Coordinate, drawChessBoard, getCrossIndexs, getCrossLineCoords } from '../ts/board.ts'
 import chess from './Chess.vue';
 import { Position } from '../ts/chess.ts';
-import domtoimage from 'dom-to-image';
 
 defineProps({
     msg: String,
 })
 
+import GIF from 'gif.js';
 const gridSize = ref(80);
 const gap = ref(gridSize.value / 16);
 const length = ref(gap.value * 2);
+const renderKey = ref(0);
 
 const lineArray = ref([]);
 // 横线
@@ -45,6 +46,11 @@ const currentPlayerText = computed(() => {
     return position.currentPlayer === 'w' ? '红方' : '黑方';
 });
 
+// 着法记录相关
+const isRecording = ref(false);
+const moveHistory = ref([]);
+const recordingStartFen = ref('');
+
 // 计算游戏状态消息
 const gameStatusText = computed(() => {
     switch (position.gameStatus) {
@@ -60,9 +66,16 @@ const gameStatusText = computed(() => {
 function handleSelectPiece(piece) {
     if (position.gameStatus !== 'playing') return;
 
+    // 只能选择当前玩家的棋子
+    if (piece.side !== position.currentPlayer) {
+        return;
+    }
+
     // 再次点击已选中的棋子则取消选中
-    if (selectedPiece.value === piece) {
-            // piece.SELECTED = false; // Removed as we are no longer using SELECTED
+    if (selectedPiece.value && 
+        selectedPiece.value.coord.column === piece.coord.column && 
+        selectedPiece.value.coord.row === piece.coord.row) {
+        piece.toggleSelect(); // 取消选择
         selectedPiece.value = null;
         reachableCoords.value = [];
         gameMessage.value = '';
@@ -71,10 +84,11 @@ function handleSelectPiece(piece) {
 
     if (selectedPiece.value) {
         // 取消之前选中的棋子
-            // selectedPiece.value.SELECTED = false; // Removed as we are no longer using SELECTED
+        selectedPiece.value.toggleSelect();
     }
 
     selectedPiece.value = piece;
+    piece.toggleSelect(); // 选择新的棋子
     gameMessage.value = `已选择${piece.getChineseName()}`;
 
     // 计算可达位置
@@ -113,15 +127,24 @@ function handleDragMove(event) {
     const targetCoord = new Coordinate(col, row);
     
     // 尝试移动棋子
+    const fromCoord = new Coordinate(selectedPiece.value.coord.column, selectedPiece.value.coord.row);
     const success = position.makeMove(selectedPiece.value.coord, targetCoord);
     if (success) {
-        selectedPiece.value.SELECTED = false;
+        if (isRecording.value) {
+            moveHistory.value.push({
+                from: fromCoord,
+                to: targetCoord,
+                fen: position.fen,
+                piece: selectedPiece.value.code,
+                side: selectedPiece.value.side
+            });
+        }
+        selectedPiece.value.toggleSelect(); // 取消选择
         selectedPiece.value = null;
         reachableCoords.value = [];
         gameMessage.value = `${position.currentPlayer === 'w' ? '黑方' : '红方'}移动成功`;
-        
-        // 强制重新渲染
-        position = reactive(new Position(position.fen));
+        // 仅触发视图刷新
+        renderKey.value++;
     } else {
         gameMessage.value = '非法移动';
     }
@@ -131,7 +154,318 @@ function resetGame() {
     position = reactive(new Position());
     selectedPiece.value = null;
     reachableCoords.value = [];
+    isRecording.value = false;
+    moveHistory.value = [];
+    recordingStartFen.value = '';
     gameMessage.value = '游戏已重新开始';
+}
+
+// 开始记录着法
+function startRecording() {
+    isRecording.value = true;
+    moveHistory.value = [];
+    recordingStartFen.value = position.fen;
+    gameMessage.value = '开始记录着法';
+}
+
+// 停止记录着法
+function stopRecording() {
+    isRecording.value = false;
+    gameMessage.value = `停止记录着法，共记录 ${moveHistory.value.length} 步`;
+}
+
+// 捕获当前棋盘状态为图片
+// highlight: { from: Coordinate, to: Coordinate, side: 'w'|'b' } | null
+async function captureBoardAsImage(targetPosition = null, highlight = null) {
+    return new Promise((resolve, reject) => {
+        try {
+            // 如果传入了目标位置，临时切换到该位置
+            let originalPosition = null;
+            if (targetPosition) {
+                originalPosition = position;
+                position = reactive(new Position(targetPosition));
+            }
+            
+            // 使用 nextTick 等待 Vue 更新 DOM
+            const executeCapture = () => {
+                const svgElement = document.querySelector('.chess-board');
+                if (!svgElement) {
+                    reject(new Error('找不到棋盘元素'));
+                    return;
+                }
+                
+                // 创建SVG的副本并确保所有样式都内联
+                const svgClone = svgElement.cloneNode(true);
+                
+                // 确保SVG有正确的尺寸和命名空间
+                svgClone.setAttribute('width', '720');
+                svgClone.setAttribute('height', '800');
+                svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                
+                // 内联所有样式
+                const textElements = svgClone.querySelectorAll('text');
+                textElements.forEach(text => {
+                    text.setAttribute('font-family', 'LiSu, serif');
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('dominant-baseline', 'central');
+                    const fontSize = parseFloat(text.style.fontSize || text.getAttribute('font-size') || '56');
+                    text.setAttribute('font-size', fontSize);
+                    text.style.dominantBaseline = 'central';
+                    text.style.textAnchor = 'middle';
+                    text.style.fontFamily = 'LiSu, serif';
+
+                    // 针对"楚河汉界"特殊处理，导出时将 y 坐标向上微调
+                    const content = text.textContent.replace(/\s/g, '');
+                    if (content === '楚河' || content === '漢界') {
+                        const y = parseFloat(text.getAttribute('y'));
+                        text.setAttribute('y', String(y - fontSize / 4 * 1.5));
+                    }
+                });
+                
+                // 若需要，添加一步着法的高亮标注（起点空心圆 + 终点直角框）
+                if (highlight && highlight.from && highlight.to) {
+                    const ns = 'http://www.w3.org/2000/svg';
+                    const overlay = document.createElementNS(ns, 'g');
+                    overlay.setAttribute('data-export-overlay', 'true');
+
+                    const color = highlight.side === 'w' ? '#cc3333' : '#333333';
+                    const r = gridSize.value * 0.22;
+                    const strokeWidth = Math.max(2, gridSize.value * 0.06);
+
+                    const cx1 = highlight.from.getX(gridSize.value);
+                    const cy1 = highlight.from.getY(gridSize.value);
+                    const cx2 = highlight.to.getX(gridSize.value);
+                    const cy2 = highlight.to.getY(gridSize.value);
+
+                    // 起点圆（空心）
+                    const c1 = document.createElementNS(ns, 'circle');
+                    c1.setAttribute('cx', String(cx1));
+                    c1.setAttribute('cy', String(cy1));
+                    c1.setAttribute('r', String(r));
+                    c1.setAttribute('fill', 'none');
+                    c1.setAttribute('stroke', color);
+                    c1.setAttribute('stroke-width', String(strokeWidth));
+                    overlay.appendChild(c1);
+
+                    // 终点四个直角框（框住棋子）
+                    const cornerSize = gridSize.value * 0.15; // 直角长度
+                    const outerRadius = gridSize.value * 0.45; // 棋子外半径
+
+                    // 左上角
+                    const topLeft1 = document.createElementNS(ns, 'line');
+                    topLeft1.setAttribute('x1', String(cx2 - outerRadius));
+                    topLeft1.setAttribute('y1', String(cy2 - outerRadius));
+                    topLeft1.setAttribute('x2', String(cx2 - outerRadius + cornerSize));
+                    topLeft1.setAttribute('y2', String(cy2 - outerRadius));
+                    topLeft1.setAttribute('stroke', color);
+                    topLeft1.setAttribute('stroke-width', String(strokeWidth));
+                    topLeft1.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(topLeft1);
+
+                    const topLeft2 = document.createElementNS(ns, 'line');
+                    topLeft2.setAttribute('x1', String(cx2 - outerRadius));
+                    topLeft2.setAttribute('y1', String(cy2 - outerRadius));
+                    topLeft2.setAttribute('x2', String(cx2 - outerRadius));
+                    topLeft2.setAttribute('y2', String(cy2 - outerRadius + cornerSize));
+                    topLeft2.setAttribute('stroke', color);
+                    topLeft2.setAttribute('stroke-width', String(strokeWidth));
+                    topLeft2.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(topLeft2);
+
+                    // 右上角
+                    const topRight1 = document.createElementNS(ns, 'line');
+                    topRight1.setAttribute('x1', String(cx2 + outerRadius));
+                    topRight1.setAttribute('y1', String(cy2 - outerRadius));
+                    topRight1.setAttribute('x2', String(cx2 + outerRadius - cornerSize));
+                    topRight1.setAttribute('y2', String(cy2 - outerRadius));
+                    topRight1.setAttribute('stroke', color);
+                    topRight1.setAttribute('stroke-width', String(strokeWidth));
+                    topRight1.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(topRight1);
+
+                    const topRight2 = document.createElementNS(ns, 'line');
+                    topRight2.setAttribute('x1', String(cx2 + outerRadius));
+                    topRight2.setAttribute('y1', String(cy2 - outerRadius));
+                    topRight2.setAttribute('x2', String(cx2 + outerRadius));
+                    topRight2.setAttribute('y2', String(cy2 - outerRadius + cornerSize));
+                    topRight2.setAttribute('stroke', color);
+                    topRight2.setAttribute('stroke-width', String(strokeWidth));
+                    topRight2.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(topRight2);
+
+                    // 左下角
+                    const bottomLeft1 = document.createElementNS(ns, 'line');
+                    bottomLeft1.setAttribute('x1', String(cx2 - outerRadius));
+                    bottomLeft1.setAttribute('y1', String(cy2 + outerRadius));
+                    bottomLeft1.setAttribute('x2', String(cx2 - outerRadius + cornerSize));
+                    bottomLeft1.setAttribute('y2', String(cy2 + outerRadius));
+                    bottomLeft1.setAttribute('stroke', color);
+                    bottomLeft1.setAttribute('stroke-width', String(strokeWidth));
+                    bottomLeft1.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(bottomLeft1);
+
+                    const bottomLeft2 = document.createElementNS(ns, 'line');
+                    bottomLeft2.setAttribute('x1', String(cx2 - outerRadius));
+                    bottomLeft2.setAttribute('y1', String(cy2 + outerRadius));
+                    bottomLeft2.setAttribute('x2', String(cx2 - outerRadius));
+                    bottomLeft2.setAttribute('y2', String(cy2 + outerRadius - cornerSize));
+                    bottomLeft2.setAttribute('stroke', color);
+                    bottomLeft2.setAttribute('stroke-width', String(strokeWidth));
+                    bottomLeft2.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(bottomLeft2);
+
+                    // 右下角
+                    const bottomRight1 = document.createElementNS(ns, 'line');
+                    bottomRight1.setAttribute('x1', String(cx2 + outerRadius));
+                    bottomRight1.setAttribute('y1', String(cy2 + outerRadius));
+                    bottomRight1.setAttribute('x2', String(cx2 + outerRadius - cornerSize));
+                    bottomRight1.setAttribute('y2', String(cy2 + outerRadius));
+                    bottomRight1.setAttribute('stroke', color);
+                    bottomRight1.setAttribute('stroke-width', String(strokeWidth));
+                    bottomRight1.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(bottomRight1);
+
+                    const bottomRight2 = document.createElementNS(ns, 'line');
+                    bottomRight2.setAttribute('x1', String(cx2 + outerRadius));
+                    bottomRight2.setAttribute('y1', String(cy2 + outerRadius));
+                    bottomRight2.setAttribute('x2', String(cx2 + outerRadius));
+                    bottomRight2.setAttribute('y2', String(cy2 + outerRadius - cornerSize));
+                    bottomRight2.setAttribute('stroke', color);
+                    bottomRight2.setAttribute('stroke-width', String(strokeWidth));
+                    bottomRight2.setAttribute('stroke-linecap', 'round');
+                    overlay.appendChild(bottomRight2);
+
+                    svgClone.appendChild(overlay);
+                }
+
+                // 序列化SVG
+                const svgData = new XMLSerializer().serializeToString(svgClone);
+                const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
+                const svgUrl = URL.createObjectURL(svgBlob);
+                
+                // 创建图片元素
+                const img = new Image();
+                img.onload = function() {
+                    // 创建Canvas
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 720;
+                    canvas.height = 800;
+                    const ctx = canvas.getContext('2d');
+                    
+                    // 设置白色背景
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, 720, 800);
+                    
+                    // 绘制SVG到Canvas
+                    ctx.drawImage(img, 0, 0, 720, 800);
+                    
+                    // 清理URL对象
+                    URL.revokeObjectURL(svgUrl);
+                    
+                    // 恢复原始位置
+                    if (originalPosition) {
+                        position = originalPosition;
+                    }
+                    
+                    resolve(canvas);
+                };
+                
+                img.onerror = function(error) {
+                    console.error('图片加载失败:', error);
+                    URL.revokeObjectURL(svgUrl);
+                    if (originalPosition) {
+                        position = originalPosition;
+                    }
+                    reject(error);
+                };
+                
+                img.src = svgUrl;
+            };
+            
+            if (targetPosition) {
+                // 等待 Vue 更新 DOM 后执行：强制刷新 key 并在 nextTick + rAF 后截图
+                renderKey.value++;
+                nextTick(() => {
+                    requestAnimationFrame(() => {
+                        executeCapture();
+                    });
+                });
+            } else {
+                executeCapture();
+            }
+            
+        } catch (error) {
+            console.error('捕获图片过程出错:', error);
+            reject(error);
+        }
+    });
+}
+
+// 导出着法动画 GIF
+async function exportMoveAnimationGif() {
+    if (moveHistory.value.length === 0) {
+        gameMessage.value = '没有记录的着法，无法导出动画';
+        return;
+    }
+    
+    gameMessage.value = '正在生成着法动画 GIF，请稍候...';
+    
+    try {
+        // 创建 GIF 对象
+        const gif = new GIF({
+            workers: 2,
+            quality: 10,
+            width: 720,
+            height: 800,
+              workerScript: '/gif.worker.js'
+        });
+        
+    // 添加初始局面（无标注）
+    const initialCanvas = await captureBoardAsImage(recordingStartFen.value, null);
+    gif.addFrame(initialCanvas, { delay: 1000, copy: true }); // 1秒
+        
+        // 依次添加每一步的局面
+        for (let i = 0; i < moveHistory.value.length; i++) {
+            const move = moveHistory.value[i];
+            const canvas = await captureBoardAsImage(
+                move.fen,
+                { from: move.from, to: move.to, side: move.side }
+            );
+            gif.addFrame(canvas, { delay: 1000, copy: true }); // 每步1秒
+        }
+        
+        // 在最后一步多停留一会
+                const finalCanvas = await captureBoardAsImage(
+                        moveHistory.value[moveHistory.value.length - 1].fen,
+                        { from: moveHistory.value[moveHistory.value.length - 1].from,
+                            to: moveHistory.value[moveHistory.value.length - 1].to,
+                            side: moveHistory.value[moveHistory.value.length - 1].side }
+                );
+                gif.addFrame(finalCanvas, { delay: 2000, copy: true }); // 2秒
+        
+        // 渲染 GIF
+        gif.on('finished', function(blob) {
+            const link = document.createElement('a');
+            link.download = `chess-moves-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.gif`;
+            link.href = URL.createObjectURL(blob);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+            
+            gameMessage.value = `着法动画导出成功！共 ${moveHistory.value.length} 步着法`;
+        });
+        
+        gif.on('progress', function(p) {
+            gameMessage.value = `正在生成 GIF... ${Math.round(p * 100)}%`;
+        });
+        
+        gif.render();
+        
+    } catch (error) {
+        console.error('导出着法动画失败:', error);
+        gameMessage.value = `导出失败: ${error.message || '未知错误'}`;
+    }
 }
 
 // 导出棋局图片
@@ -244,34 +578,54 @@ function handleBoardClick(event) {
     
     if (selectedPiece.value) {
         // 已选中棋子，尝试移动到点击位置
+        const fromCoord = new Coordinate(selectedPiece.value.coord.column, selectedPiece.value.coord.row);
         const success = position.makeMove(selectedPiece.value.coord, clickedCoord);
         if (success) {
-            selectedPiece.value.SELECTED = false;
+            // 记录着法
+            if (isRecording.value) {
+                moveHistory.value.push({
+                    from: fromCoord,
+                    to: clickedCoord,
+                    fen: position.fen,
+                    piece: selectedPiece.value.code,
+                    side: selectedPiece.value.side
+                });
+            }
+            
+            selectedPiece.value.toggleSelect(); // 取消选择
             selectedPiece.value = null;
             reachableCoords.value = [];
             gameMessage.value = `${position.currentPlayer === 'w' ? '黑方' : '红方'}移动成功`;
-            
-            // 强制重新渲染
-            position = reactive(new Position(position.fen));
+            // 仅触发视图刷新
+            renderKey.value++;
         } else {
             gameMessage.value = '非法移动';
         }
+    }
+}
+
+// 悔棋：调用 position.undo 并刷新界面
+function undoMove() {
+    const ok = position.undo();
+    if (ok) {
+        selectedPiece.value = null;
+        reachableCoords.value = [];
+        gameMessage.value = '已悔棋，轮到' + (position.currentPlayer === 'w' ? '红方' : '黑方');
+        renderKey.value++;
+        // 如果在记录模式下，同时丢弃最后一步的记录（与局面同步）
+        if (isRecording.value && moveHistory.value.length > 0) {
+            moveHistory.value.pop();
+        }
+    } else {
+        gameMessage.value = '没有可以悔棋的步数';
     }
 }
 </script>
 
 <template>
     <div class="chess-container">
-        <div class="game-info">
-            <h2>{{ gameStatusText }}</h2>
-            <p v-if="gameMessage">{{ gameMessage }}</p>
-            <div class="game-controls">
-                <button @click="resetGame" class="reset-button">重新开始</button>
-                <button @click="exportBoardImage" class="export-button">导出棋局图片</button>
-            </div>
-        </div>
-        
         <svg 
+            :key="renderKey"
             :width="gridSize * 9" 
             :height="gridSize * 10" 
             xmlns="http://www.w3.org/2000/svg"
@@ -309,6 +663,7 @@ function handleBoardClick(event) {
                 :piece="piece" 
                 :size="gridSize" 
                 :current-player="position.currentPlayer"
+                :selected="selectedPiece && selectedPiece.coord.column === piece.coord.column && selectedPiece.coord.row === piece.coord.row"
                 @drag-move="handleDragMove"
                 @select-piece="handleSelectPiece"
             />
@@ -324,17 +679,47 @@ function handleBoardClick(event) {
                 stroke="blue"
                 stroke-width="2"
             />
-
-            <!-- 选中位置高亮（放在棋子之上） -->
-            <circle 
-                v-if="selectedPiece" 
-                :cx="selectedPiece.coord.getX(gridSize)" 
-                :cy="selectedPiece.coord.getY(gridSize)" 
-                :r="gridSize * 0.4" 
-                fill="rgba(92, 115, 85, 0.3)" 
-                stroke-width="2"
-            />
         </svg>
+        
+        <div class="game-info">
+            <h2>{{ gameStatusText }}</h2>
+            <p v-if="gameMessage">{{ gameMessage }}</p>
+                <div class="recording-status" v-if="isRecording">
+                    <span class="recording-indicator">● 正在记录着法</span>
+                    <span class="move-count">已记录 {{ moveHistory.length }} 步</span>
+                </div>
+            <div class="game-controls">
+                <button @click="resetGame" class="reset-button">重新开始</button>
+                <button @click="exportBoardImage" class="export-button">导出棋局图片</button>
+                <button 
+                    @click="undoMove" 
+                    class="reset-button"
+                    :disabled="!(position.history && position.history.length)"
+                >悔棋</button>
+                    <button 
+                        v-if="!isRecording" 
+                        @click="startRecording" 
+                        class="record-button"
+                    >
+                        开始记录着法
+                    </button>
+                    <button 
+                        v-if="isRecording" 
+                        @click="stopRecording" 
+                        class="record-button stop"
+                    >
+                        停止记录
+                    </button>
+                    <button 
+                        v-if="moveHistory.length > 0" 
+                        @click="exportMoveAnimationGif" 
+                        class="gif-button"
+                        :disabled="moveHistory.length === 0"
+                    >
+                        导出着法动画
+                    </button>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -366,7 +751,35 @@ function handleBoardClick(event) {
     margin-top: 10px;
 }
 
-.reset-button, .export-button {
+.recording-status {
+    margin: 10px 0;
+    padding: 8px 12px;
+    background-color: #f0f8ff;
+    border: 1px solid #add8e6;
+    border-radius: 5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.recording-indicator {
+    color: #dc143c;
+    font-weight: bold;
+    animation: pulse 1.5s infinite;
+}
+
+.move-count {
+    color: #666;
+    font-size: 0.9em;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+
+.reset-button, .export-button, .record-button, .gif-button {
     background-color: #8B4513;
     color: white;
     border: none;
@@ -376,9 +789,10 @@ function handleBoardClick(event) {
     cursor: pointer;
     transition: background-color 0.2s;
     margin-right: 10px;
+    margin-bottom: 5px;
 }
 
-.reset-button:hover, .export-button:hover {
+.reset-button:hover, .export-button:hover, .record-button:hover, .gif-button:hover {
     background-color: #654321;
 }
 
@@ -388,6 +802,39 @@ function handleBoardClick(event) {
 
 .export-button:hover {
     background-color: #228B22;
+}
+
+.record-button {
+    background-color: #FF6347;
+}
+
+.record-button:hover {
+    background-color: #FF4500;
+}
+
+.record-button.stop {
+    background-color: #DC143C;
+}
+
+.record-button.stop:hover {
+    background-color: #B22222;
+}
+
+.gif-button {
+    background-color: #9370DB;
+}
+
+.gif-button:hover {
+    background-color: #8A2BE2;
+}
+
+.gif-button:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+}
+
+.gif-button:disabled:hover {
+    background-color: #cccccc;
 }
 
 .chess-board {
