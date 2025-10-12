@@ -1,5 +1,100 @@
-# Vue 3 + Vite
+# 中国象棋 Chinese Chess
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+一个使用 Vue 3 + Vite + TypeScript 开发的中国象棋游戏。
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## 功能特性
+
+- ✅ 完整的象棋棋盘显示
+- ✅ 标准的象棋棋子（帅/将、仕/士、相/象、马、车、炮、兵/卒）
+- ✅ 正确的走棋规则验证
+- ✅ 点击式交互（选择棋子后点击目标位置移动）
+- ✅ 回合制游戏逻辑
+- ✅ 吃子功能
+- ✅ 胜负判定（将军、将死、困毙）
+- ✅ 游戏状态显示
+- ✅ 重新开始游戏功能
+
+## 象棋规则实现
+
+### 棋子移动规则
+- **帅/将**: 只能在九宫格内移动，每次只能走一格
+- **仕/士**: 只能在九宫格内斜走
+- **相/象**: 田字走法，不能过河，象眼不能被堵
+- **马**: 日字走法，马腿不能被堵
+- **车**: 直线移动，路径不能有棋子阻挡
+- **炮**: 移动时与车相同，吃子时需要跳过一个棋子
+- **兵/卒**: 过河前只能向前，过河后可以横走
+
+### 特殊规则
+- 红方先行
+- 不能移动到有己方棋子的位置
+- 实现了基本的将军检测
+- 游戏结束条件：将死或困毙
+
+## 技术栈
+
+- **前端框架**: Vue 3 (Composition API)
+- **构建工具**: Vite
+- **类型系统**: TypeScript
+- **图形渲染**: SVG
+- **样式**: Scoped CSS
+
+## 项目结构
+
+```
+src/
+├── App.vue                # 主应用组件
+├── main.js                # 应用入口
+├── style.css              # 全局样式
+├── components/
+│   ├── BoardSvg.vue       # SVG棋盘组件（主要游戏界面）
+│   └── Chess.vue          # 棋子组件
+└── ts/
+    ├── board.ts           # 棋盘相关逻辑
+    └── chess.ts           # 棋子和游戏逻辑
+```
+
+## 开发和使用
+
+### 安装依赖
+```bash
+npm install
+```
+
+### 启动开发服务器
+```bash
+npm run dev
+```
+
+### 构建生产版本
+```bash
+npm run build
+```
+
+### 预览生产版本
+```bash
+npm run preview
+```
+
+## 游戏操作
+
+1. 点击要移动的棋子（只能选择当前轮到的一方的棋子）
+2. 再点击目标位置来移动棋子
+3. 系统会自动验证移动是否合法
+4. 游戏会显示当前轮到哪一方，以及游戏状态
+5. 点击"重新开始"按钮可以重置游戏
+
+## 已知限制
+
+- 暂未实现长将、长捉等特殊规则
+- 暂未实现悔棋功能
+- 暂未实现游戏记录和复盘
+- 暂未实现AI对手
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request 来改进这个项目！
+
+## 许可证
+
+MIT License

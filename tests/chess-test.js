@@ -1,0 +1,44 @@
+import { Position, Piece } from '../src/ts/chess.ts';
+import { Coordinate } from '../src/ts/board.ts';
+
+// 测试基本的棋子移动
+function testBasicMoves() {
+    console.log('开始测试基本移动...');
+    
+    const position = new Position();
+    console.log('初始局面:', position.fen);
+    
+    // 测试红方兵的移动
+    const redPawnCoord = new Coordinate(0, 6); // a4
+    const redPawn = position.getPieceAt(redPawnCoord);
+    console.log('红方兵:', redPawn?.getChineseName(), '在', redPawnCoord.algebra);
+    
+    // 测试移动兵
+    const targetCoord = new Coordinate(0, 5); // a5
+    const canMove = redPawn?.canMoveTo(targetCoord, position);
+    console.log('红方兵能否向前移动:', canMove);
+    
+    // 执行移动
+    const moveSuccess = position.makeMove(redPawnCoord, targetCoord);
+    console.log('移动执行结果:', moveSuccess);
+    console.log('移动后的局面:', position.fen);
+    console.log('当前轮到:', position.currentPlayer === 'w' ? '红方' : '黑方');
+}
+
+// 测试将军检测
+function testCheckDetection() {
+    console.log('\n开始测试将军检测...');
+    
+    // 创建一个特殊的局面来测试将军
+    const position = new Position('4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1');
+    console.log('测试局面:', position.fen);
+    
+    // 添加更多测试...
+}
+
+// 运行测试
+export function runTests() {
+    testBasicMoves();
+    testCheckDetection();
+    console.log('\n测试完成!');
+}
