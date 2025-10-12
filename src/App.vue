@@ -19,7 +19,6 @@ import ChessBoard from './components/BoardSvg.vue'
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
-  background-color: #f5f5f5;
 }
 
 .header {

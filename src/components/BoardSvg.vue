@@ -3,6 +3,7 @@ import { ref, onMounted, reactive, computed } from 'vue'
 import { Coordinate, drawChessBoard, getCrossIndexs, getCrossLineCoords } from '../ts/board.ts'
 import chess from './Chess.vue';
 import { Position } from '../ts/chess.ts';
+import domtoimage from 'dom-to-image';
 
 defineProps({
     msg: String,
@@ -58,14 +59,22 @@ const gameStatusText = computed(() => {
 
 function handleSelectPiece(piece) {
     if (position.gameStatus !== 'playing') return;
-    
+
+    // 再次点击已选中的棋子则取消选中
+    if (selectedPiece.value === piece) {
+            // piece.SELECTED = false; // Removed as we are no longer using SELECTED
+        selectedPiece.value = null;
+        reachableCoords.value = [];
+        gameMessage.value = '';
+        return;
+    }
+
     if (selectedPiece.value) {
         // 取消之前选中的棋子
-        selectedPiece.value.SELECTED = false;
+            // selectedPiece.value.SELECTED = false; // Removed as we are no longer using SELECTED
     }
-    
+
     selectedPiece.value = piece;
-    piece.SELECTED = true;
     gameMessage.value = `已选择${piece.getChineseName()}`;
 
     // 计算可达位置
@@ -125,6 +134,97 @@ function resetGame() {
     gameMessage.value = '游戏已重新开始';
 }
 
+// 导出棋局图片
+function exportBoardImage() {
+    const svgElement = document.querySelector('.chess-board');
+    if (!svgElement) {
+        gameMessage.value = '找不到棋盘元素';
+        return;
+    }
+    
+    gameMessage.value = '正在导出图片...';
+    
+    try {
+        // 创建SVG的副本并确保所有样式都内联
+        const svgClone = svgElement.cloneNode(true);
+        
+        // 确保SVG有正确的尺寸和命名空间
+        svgClone.setAttribute('width', '720');
+        svgClone.setAttribute('height', '800');
+        svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        
+        // 内联所有样式
+        const textElements = svgClone.querySelectorAll('text');
+        textElements.forEach(text => {
+            text.setAttribute('font-family', 'LiSu, serif');
+            text.setAttribute('text-anchor', 'middle');
+            text.setAttribute('dominant-baseline', 'central');
+            const fontSize = parseFloat(text.style.fontSize || text.getAttribute('font-size') || '56');
+            text.setAttribute('font-size', fontSize);
+            text.style.dominantBaseline = 'central';
+            text.style.textAnchor = 'middle';
+            text.style.fontFamily = 'LiSu, serif';
+
+            // 针对“楚河汉界”特殊处理，导出时将 y 坐标向上微调
+            const content = text.textContent.replace(/\s/g, '');
+            if (content === '楚河' || content === '漢界') {
+                const y = parseFloat(text.getAttribute('y'));
+                text.setAttribute('y', String(y - fontSize / 4 * 1.5)); // 可微调为 fontSize/5 或 fontSize/4
+            }
+        });
+        
+        // 序列化SVG
+        const svgData = new XMLSerializer().serializeToString(svgClone);
+        const svgBlob = new Blob([svgData], { type: 'image/svg+xml' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+        
+        // 创建图片元素
+        const img = new Image();
+        img.onload = function() {
+            // 创建Canvas
+            const canvas = document.createElement('canvas');
+            canvas.width = 720;
+            canvas.height = 800;
+            const ctx = canvas.getContext('2d');
+            
+            // 设置白色背景
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, 720, 800);
+            
+            // 绘制SVG到Canvas
+            ctx.drawImage(img, 0, 0, 720, 800);
+            
+            // 导出为PNG
+            canvas.toBlob(function(blob) {
+                const link = document.createElement('a');
+                link.download = `chess-board-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+                link.href = URL.createObjectURL(blob);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                // 清理URL对象
+                URL.revokeObjectURL(svgUrl);
+                URL.revokeObjectURL(link.href);
+                
+                gameMessage.value = '棋局图片导出成功';
+            }, 'image/png', 1.0);
+        };
+        
+        img.onerror = function(error) {
+            console.error('图片加载失败:', error);
+            URL.revokeObjectURL(svgUrl);
+            gameMessage.value = '图片生成失败';
+        };
+        
+        img.src = svgUrl;
+        
+    } catch (error) {
+        console.error('导出过程出错:', error);
+        gameMessage.value = `导出失败: ${error.message || '未知错误'}`;
+    }
+}
+
 function handleBoardClick(event) {
     if (position.gameStatus !== 'playing') return;
 
@@ -167,6 +267,7 @@ function handleBoardClick(event) {
             <p v-if="gameMessage">{{ gameMessage }}</p>
             <div class="game-controls">
                 <button @click="resetGame" class="reset-button">重新开始</button>
+                <button @click="exportBoardImage" class="export-button">导出棋局图片</button>
             </div>
         </div>
         
@@ -201,7 +302,18 @@ function handleBoardClick(event) {
             <line :x1="gridSize / 2 - gap" :y1="gridSize / 2 * 19 + gap" :x2="gridSize / 2 * 17 + gap"
                 :y2="gridSize / 2 * 19 + gap" stroke="black" stroke-width="3" />
 
-            <!-- 可达位置圆点 -->
+            <!-- 棋子 -->
+            <chess 
+                v-for="piece in position.getPieceArray()" 
+                :key="`${piece.code}-${piece.side}-${piece.coord.column}-${piece.coord.row}`"
+                :piece="piece" 
+                :size="gridSize" 
+                :current-player="position.currentPlayer"
+                @drag-move="handleDragMove"
+                @select-piece="handleSelectPiece"
+            />
+
+            <!-- 可达位置圆点（放在棋子之上） -->
             <circle
                 v-for="coord in reachableCoords"
                 :key="`reachable-${coord.column}-${coord.row}`"
@@ -213,26 +325,14 @@ function handleBoardClick(event) {
                 stroke-width="2"
             />
 
-            <!-- 选中位置高亮 -->
+            <!-- 选中位置高亮（放在棋子之上） -->
             <circle 
                 v-if="selectedPiece" 
                 :cx="selectedPiece.coord.getX(gridSize)" 
                 :cy="selectedPiece.coord.getY(gridSize)" 
                 :r="gridSize * 0.4" 
-                fill="rgba(255, 255, 0, 0.3)" 
-                stroke="yellow" 
+                fill="rgba(92, 115, 85, 0.3)" 
                 stroke-width="2"
-            />
-
-            <!-- 棋子 -->
-            <chess 
-                v-for="piece in position.getPieceArray()" 
-                :key="`${piece.code}-${piece.side}-${piece.coord.column}-${piece.coord.row}`"
-                :piece="piece" 
-                :size="gridSize" 
-                :current-player="position.currentPlayer"
-                @drag-move="handleDragMove"
-                @select-piece="handleSelectPiece"
             />
         </svg>
     </div>
@@ -266,7 +366,7 @@ function handleBoardClick(event) {
     margin-top: 10px;
 }
 
-.reset-button {
+.reset-button, .export-button {
     background-color: #8B4513;
     color: white;
     border: none;
@@ -275,17 +375,26 @@ function handleBoardClick(event) {
     font-size: 1em;
     cursor: pointer;
     transition: background-color 0.2s;
+    margin-right: 10px;
 }
 
-.reset-button:hover {
+.reset-button:hover, .export-button:hover {
     background-color: #654321;
+}
+
+.export-button {
+    background-color: #2E8B57;
+}
+
+.export-button:hover {
+    background-color: #228B22;
 }
 
 .chess-board {
     cursor: pointer;
-    border: 3px solid #8B4513;
-    border-radius: 8px;
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 svg>text {

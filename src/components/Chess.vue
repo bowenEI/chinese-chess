@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { Piece } from "../ts/chess";
+import { toRefs } from "vue";
 
 let props = defineProps({
     piece: Piece,
     size: Number,
     currentPlayer: String,
+    selected: Boolean,
 });
 const emit = defineEmits(['drag-move', 'select-piece']);
 
@@ -26,7 +28,7 @@ function getColor(player: string) {
 
 const x = computed(() => piece.coord.getX(size.value));
 const y = computed(() => piece.coord.getY(size.value));
-const isSelected = computed(() => piece.SELECTED);
+const isSelected = computed(() => props.selected);
 
 // 拖拽相关
 const dragging = ref(false);
@@ -90,7 +92,7 @@ function onPointerUp(e: PointerEvent) {
 </script>
 
 <template>
-    <g class="chess-piece" :class="{ selected: isSelected }" @pointerdown="onPointerDown">
+    <g class="chess-piece" @pointerdown="onPointerDown">
         <circle
             :cx="dragging ? dragX : x"
             :cy="dragging ? dragY : y"
@@ -98,6 +100,7 @@ function onPointerUp(e: PointerEvent) {
             fill="#e6e6e6"
             :stroke="getColor(piece.side)"
             stroke-width="3"
+            :filter="isSelected ? 'drop-shadow(0 0 8px yellow)' : ''"
         />
         <circle
             :cx="dragging ? dragX : x"
@@ -124,9 +127,7 @@ function onPointerUp(e: PointerEvent) {
     cursor: pointer;
 }
 
-.chess-piece.selected circle {
-    filter: drop-shadow(0 0 8px yellow);
-}
+/* 高亮效果已通过SVG filter属性绑定，无需类样式 */
 
 text {
     font-family: "LiSu", serif;
