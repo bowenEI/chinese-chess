@@ -4,9 +4,6 @@ import ChessBoard from './components/BoardSvg.vue'
 
 <template>
   <div class="app">
-    <header class="header">
-      <h1>中国象棋</h1>
-    </header>
     <main class="main">
       <ChessBoard />
     </main>

@@ -51,6 +51,47 @@ const isRecording = ref(false);
 const moveHistory = ref([]);
 const recordingStartFen = ref('');
 
+// 标注模式相关
+const isAnnotationMode = ref(false);
+const annotations = ref([]);
+const annotationArrows = ref([]);
+
+// 标注颜色调色板（稍微暗一些的配色）
+const annotationColorPalette = [
+    '#D63447', // 深珊瑚红
+    '#3BB09C', // 深青绿色
+    '#2E86AB', // 深天蓝色
+    '#73A580', // 深薄荷绿
+    '#F0C05A', // 深柠檬黄
+    '#C17BA7', // 深梅花紫
+    '#75B79E', // 深薄荷蓝
+    '#E8C547', // 深香槟金
+    '#9B72AA', // 深薰衣草紫
+    '#5DADE2', // 深天空蓝
+    '#F4A261', // 深桃色橙
+    '#58D68D', // 深翡翠绿
+    '#E74C3C', // 深玫瑰粉
+    '#5DCEA3', // 深海绿色
+    '#85C1E9', // 深粉蓝色
+    '#F7C46C'  // 深杏黄色
+];
+
+// 获取标注颜色（基于索引的循环调色板）
+function getAnnotationColor(index) {
+    return annotationColorPalette[index % annotationColorPalette.length];
+}
+
+// 获取棋子颜色（与Chess.vue保持一致）
+function getPieceColor(side) {
+    if (side === "w") {
+        return "#cc3333"; // 红方
+    } else if (side === "b") {
+        return "#333333"; // 黑方
+    } else {
+        return "#e6e6e6"; // 默认
+    }
+}
+
 // 计算游戏状态消息
 const gameStatusText = computed(() => {
     switch (position.gameStatus) {
@@ -66,6 +107,47 @@ const gameStatusText = computed(() => {
 function handleSelectPiece(piece) {
     if (position.gameStatus !== 'playing') return;
 
+    // 标注模式下的处理
+    if (isAnnotationMode.value) {
+        // 在标注模式下，选择棋子用于显示可能的着法（标注用）
+        if (selectedPiece.value && 
+            selectedPiece.value.coord.column === piece.coord.column && 
+            selectedPiece.value.coord.row === piece.coord.row) {
+            piece.toggleSelect(); // 取消选择
+            selectedPiece.value = null;
+            reachableCoords.value = [];
+            gameMessage.value = '';
+            return;
+        }
+
+        if (selectedPiece.value) {
+            // 取消之前选中的棋子
+            selectedPiece.value.toggleSelect();
+        }
+
+        selectedPiece.value = piece;
+        piece.toggleSelect(); // 选择新的棋子
+        gameMessage.value = `标注模式：已选择${piece.getChineseName()}，点击目标位置添加箭头标注`;
+
+        // 计算可达位置（用于标注）
+        const coords = [];
+        for (let col = 0; col < 9; col++) {
+            for (let row = 0; row < 10; row++) {
+                const targetCoord = new Coordinate(col, row);
+                // 目标格不是己方棋子且可走
+                const targetPiece = position.getPieceAt(targetCoord);
+                if ((
+                    !targetPiece || targetPiece.side !== piece.side
+                ) && piece.canMoveTo(targetCoord, position)) {
+                    coords.push(targetCoord);
+                }
+            }
+        }
+        reachableCoords.value = coords;
+        return;
+    }
+
+    // 正常游戏模式下的处理
     // 只能选择当前玩家的棋子
     if (piece.side !== position.currentPlayer) {
         return;
@@ -109,6 +191,9 @@ function handleSelectPiece(piece) {
 }
 
 function handleDragMove(event) {
+    // 标注模式下不处理拖拽移动
+    if (isAnnotationMode.value) return;
+    
     if (!selectedPiece.value) return;
 
     // 获取SVG元素位置
@@ -576,6 +661,32 @@ function handleBoardClick(event) {
     
     const clickedCoord = new Coordinate(col, row);
     
+    // 标注模式下的处理
+    if (isAnnotationMode.value) {
+        if (selectedPiece.value) {
+            // 已选中棋子，添加箭头标注到点击位置
+            const fromCoord = new Coordinate(selectedPiece.value.coord.column, selectedPiece.value.coord.row);
+            
+            // 检查是否在可达位置内
+            const isReachable = reachableCoords.value.some(coord => 
+                coord.column === clickedCoord.column && coord.row === clickedCoord.row
+            );
+            
+            if (isReachable) {
+                addArrowAnnotation(fromCoord, clickedCoord, selectedPiece.value);
+            } else {
+                gameMessage.value = '该位置不是有效的着法位置';
+            }
+            
+            // 取消选择
+            selectedPiece.value.toggleSelect();
+            selectedPiece.value = null;
+            reachableCoords.value = [];
+        }
+        return;
+    }
+    
+    // 正常游戏模式下的处理
     if (selectedPiece.value) {
         // 已选中棋子，尝试移动到点击位置
         const fromCoord = new Coordinate(selectedPiece.value.coord.column, selectedPiece.value.coord.row);
@@ -604,6 +715,29 @@ function handleBoardClick(event) {
     }
 }
 
+// 处理双击事件（用于位置标注）
+function handleBoardDoubleClick(event) {
+    if (!isAnnotationMode.value) return;
+    
+    event.preventDefault();
+    event.stopPropagation();
+    
+    const svgElement = event.currentTarget;
+    const rect = svgElement.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    
+    // 计算棋盘坐标
+    const col = Math.round((x - gridSize.value / 2) / gridSize.value);
+    const row = Math.round((y - gridSize.value / 2) / gridSize.value);
+    
+    // 边界检查
+    if (col < 0 || col > 8 || row < 0 || row > 9) return;
+    
+    const clickedCoord = new Coordinate(col, row);
+    addPositionAnnotation(clickedCoord);
+}
+
 // 悔棋：调用 position.undo 并刷新界面
 function undoMove() {
     const ok = position.undo();
@@ -620,6 +754,78 @@ function undoMove() {
         gameMessage.value = '没有可以悔棋的步数';
     }
 }
+
+// 标注模式控制函数
+function toggleAnnotationMode() {
+    isAnnotationMode.value = !isAnnotationMode.value;
+    
+    if (isAnnotationMode.value) {
+        gameMessage.value = '已进入标注模式 - 双击位置添加标注，选择棋子后点击目标位置添加箭头';
+        // 清除当前选择状态
+        if (selectedPiece.value) {
+            selectedPiece.value.toggleSelect();
+            selectedPiece.value = null;
+        }
+        reachableCoords.value = [];
+    } else {
+        gameMessage.value = '已退出标注模式，所有标注已清除';
+        // 清除所有标注
+        annotations.value = [];
+        annotationArrows.value = [];
+        // 清除选择状态
+        if (selectedPiece.value) {
+            selectedPiece.value.toggleSelect();
+            selectedPiece.value = null;
+        }
+        reachableCoords.value = [];
+    }
+}
+
+// 添加位置标注
+function addPositionAnnotation(coord) {
+    const existingIndex = annotations.value.findIndex(
+        ann => ann.coord.column === coord.column && ann.coord.row === coord.row
+    );
+    
+    if (existingIndex !== -1) {
+        // 如果已存在，则删除
+        annotations.value.splice(existingIndex, 1);
+        gameMessage.value = '位置标注已删除';
+    } else {
+        // 否则添加新标注，分配颜色索引
+        const colorIndex = (annotations.value.length + annotationArrows.value.length) % annotationColorPalette.length;
+        annotations.value.push({
+            coord: new Coordinate(coord.column, coord.row),
+            type: 'position',
+            colorIndex: colorIndex
+        });
+        gameMessage.value = '位置标注已添加';
+    }
+}
+
+// 添加箭头标注
+function addArrowAnnotation(from, to, piece) {
+    const existingIndex = annotationArrows.value.findIndex(
+        arr => arr.from.column === from.column && arr.from.row === from.row &&
+               arr.to.column === to.column && arr.to.row === to.row
+    );
+    
+    if (existingIndex !== -1) {
+        // 如果已存在，则删除
+        annotationArrows.value.splice(existingIndex, 1);
+        gameMessage.value = '箭头标注已删除';
+    } else {
+        // 否则添加新箭头标注，分配颜色索引
+        const colorIndex = (annotations.value.length + annotationArrows.value.length) % annotationColorPalette.length;
+        annotationArrows.value.push({
+            from: new Coordinate(from.column, from.row),
+            to: new Coordinate(to.column, to.row),
+            piece: piece,
+            colorIndex: colorIndex
+        });
+        gameMessage.value = '箭头标注已添加';
+    }
+}
 </script>
 
 <template>
@@ -630,6 +836,7 @@ function undoMove() {
             :height="gridSize * 10" 
             xmlns="http://www.w3.org/2000/svg"
             @click="handleBoardClick"
+            @dblclick="handleBoardDoubleClick"
             class="chess-board"
         >
             <rect :width="gridSize * 9" :height="gridSize * 10" fill="tan" />
@@ -679,22 +886,157 @@ function undoMove() {
                 stroke="blue"
                 stroke-width="2"
             />
+
+            <!-- 位置标注 -->
+            <circle
+                v-for="(annotation, index) in annotations"
+                :key="`annotation-${index}`"
+                :cx="annotation.coord.getX(gridSize)"
+                :cy="annotation.coord.getY(gridSize)"
+                :r="gridSize * 0.25"
+                :fill="getAnnotationColor(annotation.colorIndex) + 'CC'"
+                :stroke="getAnnotationColor(annotation.colorIndex)"
+                stroke-width="3"
+            />
+
+            <!-- 箭头标注 -->
+            <defs v-if="annotationArrows.length > 0">
+                <!-- 为每种调色板颜色创建箭头标记 -->
+                <marker
+                    v-for="(color, index) in annotationColorPalette"
+                    :key="`arrowhead-${index}`"
+                    :id="`arrowhead-${index}`"
+                    markerWidth="10"
+                    markerHeight="7"
+                    refX="9"
+                    refY="3.5"
+                    orient="auto"
+                >
+                    <polygon points="0 0, 10 3.5, 0 7" :fill="color" />
+                </marker>
+            </defs>
+            
+            <line
+                v-for="(arrow, index) in annotationArrows"
+                :key="`arrow-${index}`"
+                :x1="arrow.from.getX(gridSize) + Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :y1="arrow.from.getY(gridSize) + Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :x2="arrow.to.getX(gridSize) - Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :y2="arrow.to.getY(gridSize) - Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :stroke="getAnnotationColor(arrow.colorIndex)"
+                stroke-width="4"
+                stroke-linecap="round"
+                :marker-end="`url(#arrowhead-${arrow.colorIndex})`"
+            />
+
+            <!-- 箭头终点的直角方框 -->
+            <g v-for="(arrow, index) in annotationArrows" :key="`arrow-corner-${index}`">
+                <!-- 左上角 -->
+                <line
+                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                
+                <!-- 右上角 -->
+                <line
+                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                
+                <!-- 左下角 -->
+                <line
+                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45"
+                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                
+                <!-- 右下角 -->
+                <line
+                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45"
+                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+            </g>
         </svg>
         
         <div class="game-info">
             <h2>{{ gameStatusText }}</h2>
             <p v-if="gameMessage">{{ gameMessage }}</p>
-                <div class="recording-status" v-if="isRecording">
-                    <span class="recording-indicator">● 正在记录着法</span>
-                    <span class="move-count">已记录 {{ moveHistory.length }} 步</span>
-                </div>
+            <div class="annotation-status" v-if="isAnnotationMode">
+                <span class="annotation-indicator">📝 标注模式</span>
+                <span class="annotation-count">位置标注: {{ annotations.length }} | 箭头标注: {{ annotationArrows.length }}</span>
+            </div>
+            <div class="recording-status" v-if="isRecording">
+                <span class="recording-indicator">● 正在记录着法</span>
+                <span class="move-count">已记录 {{ moveHistory.length }} 步</span>
+            </div>
             <div class="game-controls">
                 <button @click="resetGame" class="reset-button">重新开始</button>
+                <button 
+                    @click="toggleAnnotationMode" 
+                    :class="['annotation-button', { active: isAnnotationMode }]"
+                >
+                    {{ isAnnotationMode ? '退出标注模式' : '进入标注模式' }}
+                </button>
                 <button @click="exportBoardImage" class="export-button">导出棋局图片</button>
                 <button 
                     @click="undoMove" 
                     class="reset-button"
-                    :disabled="!(position.history && position.history.length)"
+                    :disabled="!(position.history && position.history.length) || isAnnotationMode"
                 >悔棋</button>
                     <button 
                         v-if="!isRecording" 
@@ -762,6 +1104,27 @@ function undoMove() {
     align-items: center;
 }
 
+.annotation-status {
+    margin: 10px 0;
+    padding: 8px 12px;
+    background-color: #fff8dc;
+    border: 1px solid #daa520;
+    border-radius: 5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.annotation-indicator {
+    color: #ff8c00;
+    font-weight: bold;
+}
+
+.annotation-count {
+    color: #666;
+    font-size: 0.9em;
+}
+
 .recording-indicator {
     color: #dc143c;
     font-weight: bold;
@@ -779,7 +1142,7 @@ function undoMove() {
     100% { opacity: 1; }
 }
 
-.reset-button, .export-button, .record-button, .gif-button {
+.reset-button, .export-button, .record-button, .gif-button, .annotation-button {
     background-color: #8B4513;
     color: white;
     border: none;
@@ -792,8 +1155,17 @@ function undoMove() {
     margin-bottom: 5px;
 }
 
-.reset-button:hover, .export-button:hover, .record-button:hover, .gif-button:hover {
+.reset-button:hover, .export-button:hover, .record-button:hover, .gif-button:hover, .annotation-button:hover {
     background-color: #654321;
+}
+
+.reset-button:disabled, .record-button:disabled, .gif-button:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+}
+
+.reset-button:disabled:hover, .record-button:disabled:hover, .gif-button:disabled:hover {
+    background-color: #cccccc;
 }
 
 .export-button {
@@ -835,6 +1207,22 @@ function undoMove() {
 
 .gif-button:disabled:hover {
     background-color: #cccccc;
+}
+
+.annotation-button {
+    background-color: #FFA500;
+}
+
+.annotation-button:hover {
+    background-color: #FF8C00;
+}
+
+.annotation-button.active {
+    background-color: #FF6347;
+}
+
+.annotation-button.active:hover {
+    background-color: #FF4500;
 }
 
 .chess-board {

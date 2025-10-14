@@ -8,6 +8,7 @@ let props = defineProps({
     size: Number,
     currentPlayer: String,
     selected: Boolean,
+    isAnnotationMode: Boolean,
 });
 const emit = defineEmits(['drag-move', 'select-piece']);
 
@@ -43,6 +44,11 @@ function onPointerDown(e: PointerEvent) {
     
     // 无论是否是当前玩家的棋子，都可以选择（用于显示可达位置或移动）
     emit('select-piece', piece);
+    
+    // 在标注模式下只允许选择，不允许拖拽
+    if (props.isAnnotationMode) {
+        return;
+    }
     
     // 只有当前玩家的棋子才能进行拖拽
     if (piece.side !== props.currentPlayer) {
