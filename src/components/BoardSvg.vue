@@ -55,6 +55,7 @@ const recordingStartFen = ref('');
 const isAnnotationMode = ref(false);
 const annotations = ref([]);
 const annotationArrows = ref([]);
+const annotationOrderCounter = ref(0); // 标注序号计数器
 
 // 标注颜色调色板（稍微暗一些的配色）
 const annotationColorPalette = [
@@ -760,7 +761,7 @@ function toggleAnnotationMode() {
     isAnnotationMode.value = !isAnnotationMode.value;
     
     if (isAnnotationMode.value) {
-        gameMessage.value = '已进入标注模式 - 双击位置添加标注，选择棋子后点击目标位置添加箭头';
+        gameMessage.value = '已进入标注模式 - 单击棋子再单击目标位置添加箭头标注，双击位置添加位置标注';
         // 清除当前选择状态
         if (selectedPiece.value) {
             selectedPiece.value.toggleSelect();
@@ -772,6 +773,7 @@ function toggleAnnotationMode() {
         // 清除所有标注
         annotations.value = [];
         annotationArrows.value = [];
+        annotationOrderCounter.value = 0; // 重置计数器
         // 清除选择状态
         if (selectedPiece.value) {
             selectedPiece.value.toggleSelect();
@@ -792,12 +794,14 @@ function addPositionAnnotation(coord) {
         annotations.value.splice(existingIndex, 1);
         gameMessage.value = '位置标注已删除';
     } else {
-        // 否则添加新标注，分配颜色索引
+        // 否则添加新标注，分配颜色索引和序号
         const colorIndex = (annotations.value.length + annotationArrows.value.length) % annotationColorPalette.length;
+        annotationOrderCounter.value++;
         annotations.value.push({
             coord: new Coordinate(coord.column, coord.row),
             type: 'position',
-            colorIndex: colorIndex
+            colorIndex: colorIndex,
+            order: annotationOrderCounter.value // 添加序号
         });
         gameMessage.value = '位置标注已添加';
     }
@@ -815,13 +819,15 @@ function addArrowAnnotation(from, to, piece) {
         annotationArrows.value.splice(existingIndex, 1);
         gameMessage.value = '箭头标注已删除';
     } else {
-        // 否则添加新箭头标注，分配颜色索引
+        // 否则添加新箭头标注，分配颜色索引和序号
         const colorIndex = (annotations.value.length + annotationArrows.value.length) % annotationColorPalette.length;
+        annotationOrderCounter.value++;
         annotationArrows.value.push({
             from: new Coordinate(from.column, from.row),
             to: new Coordinate(to.column, to.row),
             piece: piece,
-            colorIndex: colorIndex
+            colorIndex: colorIndex,
+            order: annotationOrderCounter.value // 添加序号
         });
         gameMessage.value = '箭头标注已添加';
     }
@@ -888,20 +894,110 @@ function addArrowAnnotation(from, to, piece) {
             />
 
             <!-- 位置标注 -->
-            <circle
-                v-for="(annotation, index) in annotations"
-                :key="`annotation-${index}`"
-                :cx="annotation.coord.getX(gridSize)"
-                :cy="annotation.coord.getY(gridSize)"
-                :r="gridSize * 0.25"
-                :fill="getAnnotationColor(annotation.colorIndex) + 'CC'"
-                :stroke="getAnnotationColor(annotation.colorIndex)"
-                stroke-width="3"
-            />
+            <g v-for="(annotation, index) in annotations" :key="`annotation-${index}`">
+                <!-- 圆圈 -->
+                <circle
+                    :cx="annotation.coord.getX(gridSize)"
+                    :cy="annotation.coord.getY(gridSize)"
+                    :r="gridSize * 0.25"
+                    :fill="getAnnotationColor(annotation.colorIndex)"
+                    :stroke="getAnnotationColor(annotation.colorIndex)"
+                    stroke-width="2"
+                />
+                <!-- 数字文本 -->
+                <text
+                    :x="annotation.coord.getX(gridSize)"
+                    :y="annotation.coord.getY(gridSize)"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    :style="`font-size: ${gridSize * 0.3}px; font-weight: bold; fill: white; user-select: none;`"
+                >
+                    {{ annotation.order }}
+                </text>
+            </g>
 
-            <!-- 箭头标注 -->
+            <!-- 标注走法的起点直角框 -->
+            <g v-for="(arrow, index) in annotationArrows" :key="`arrow-from-${index}`">
+                <!-- 四个直角框 -->
+                <!-- 左上角 -->
+                <line
+                    :x1="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :y2="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y2="arrow.from.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <!-- 右上角 -->
+                <line
+                    :x1="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :y2="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) - gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y2="arrow.from.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <!-- 左下角 -->
+                <line
+                    :x1="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
+                    :y2="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) - gridSize * 0.45"
+                    :y2="arrow.from.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <!-- 右下角 -->
+                <line
+                    :x1="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :y2="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+                <line
+                    :x1="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y1="arrow.from.getY(gridSize) + gridSize * 0.45"
+                    :x2="arrow.from.getX(gridSize) + gridSize * 0.45"
+                    :y2="arrow.from.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
+                    :stroke="getAnnotationColor(arrow.colorIndex)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+            </g>
+            <!-- 标注走法的箭头 -->
             <defs v-if="annotationArrows.length > 0">
-                <!-- 为每种调色板颜色创建箭头标记 -->
                 <marker
                     v-for="(color, index) in annotationColorPalette"
                     :key="`arrowhead-${index}`"
@@ -915,12 +1011,11 @@ function addArrowAnnotation(from, to, piece) {
                     <polygon points="0 0, 10 3.5, 0 7" :fill="color" />
                 </marker>
             </defs>
-            
             <line
                 v-for="(arrow, index) in annotationArrows"
                 :key="`arrow-${index}`"
-                :x1="arrow.from.getX(gridSize) + Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
-                :y1="arrow.from.getY(gridSize) + Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :x1="arrow.from.getX(gridSize) + Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.5"
+                :y1="arrow.from.getY(gridSize) + Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.5"
                 :x2="arrow.to.getX(gridSize) - Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
                 :y2="arrow.to.getY(gridSize) - Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
                 :stroke="getAnnotationColor(arrow.colorIndex)"
@@ -928,88 +1023,25 @@ function addArrowAnnotation(from, to, piece) {
                 stroke-linecap="round"
                 :marker-end="`url(#arrowhead-${arrow.colorIndex})`"
             />
-
-            <!-- 箭头终点的直角方框 -->
-            <g v-for="(arrow, index) in annotationArrows" :key="`arrow-corner-${index}`">
-                <!-- 左上角 -->
-                <line
-                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
-                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45"
+            <!-- 标注走法的终点圆圈和数字 -->
+            <g v-for="(arrow, index) in annotationArrows" :key="`arrow-to-${index}`">
+                <circle
+                    :cx="arrow.to.getX(gridSize)"
+                    :cy="arrow.to.getY(gridSize)"
+                    :r="gridSize * 0.25"
+                    :fill="getAnnotationColor(arrow.colorIndex)"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
+                    stroke-width="2"
                 />
-                <line
-                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                
-                <!-- 右上角 -->
-                <line
-                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
-                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                <line
-                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) - gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y2="arrow.to.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                
-                <!-- 左下角 -->
-                <line
-                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
-                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                <line
-                    :x1="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) - gridSize * 0.45"
-                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                
-                <!-- 右下角 -->
-                <line
-                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
-                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-                <line
-                    :x1="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y1="arrow.to.getY(gridSize) + gridSize * 0.45"
-                    :x2="arrow.to.getX(gridSize) + gridSize * 0.45"
-                    :y2="arrow.to.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
-                    :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
+                <text
+                    :x="arrow.to.getX(gridSize)"
+                    :y="arrow.to.getY(gridSize)"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    :style="`font-size: ${gridSize * 0.3}px; font-weight: bold; fill: white; user-select: none;`"
+                >
+                    {{ arrow.order }}
+                </text>
             </g>
         </svg>
         
