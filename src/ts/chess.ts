@@ -321,6 +321,74 @@ export class Position {
     }
 
     /**
+     * 直接在指定坐标摆放一个棋子（或移除）并更新 FEN。
+     * 注意：不做规则合法性校验，仅负责数据更新；上层应先校验。
+     * @param coord 目标坐标
+     * @param code 棋子代码（FEN 字符，如 'K','A','B','N','R','C','P' 或其小写）。传 null 表示清空该格
+     */
+    setPieceAt(coord: Coordinate, code: string | null): void {
+        const fenParts = this.fen.split(' ');
+        const pieceRows = fenParts[0].split('/');
+
+        // 还原为 10x9 的矩阵
+        const board: (string | null)[][] = Array(10)
+            .fill(null)
+            .map(() => Array(9).fill(null));
+
+        for (let i = 0; i < 10; i++) {
+            const rowStr = pieceRows[i];
+            let col = 0;
+            for (const ch of rowStr) {
+                if (ch >= '0' && ch <= '9') {
+                    col += Number(ch);
+                } else {
+                    board[i][col] = ch;
+                    col++;
+                }
+            }
+        }
+
+        // 设置/清空目标格
+        board[coord.row][coord.column] = code;
+
+        // 重新生成 FEN 行
+        const fenRows: string[] = [];
+        for (let i = 0; i < 10; i++) {
+            let row = '';
+            let empty = 0;
+            for (let j = 0; j < 9; j++) {
+                const cell = board[i][j];
+                if (cell) {
+                    if (empty > 0) {
+                        row += empty.toString();
+                        empty = 0;
+                    }
+                    row += cell;
+                } else {
+                    empty++;
+                }
+            }
+            if (empty > 0) row += empty.toString();
+            fenRows.push(row);
+        }
+
+        // 保持当前行棋方不变，其它字段重置为默认。
+        const nextPlayerField = fenParts[1] || this.currentPlayer || 'w';
+        this.fen = `${fenRows.join('/')}` + ` ${nextPlayerField} - - 0 1`;
+        // 摆放/清空后默认恢复为进行中
+        this.gameStatus = 'playing';
+    }
+
+    /** 清空整盘棋（保留当前行棋方） */
+    clearBoard(): void {
+        const fenRows: string[] = new Array(10).fill('9');
+        const side = this.currentPlayer || (this.fen.split(' ')[1] || 'w');
+        this.fen = `${fenRows.join('/')}` + ` ${side} - - 0 1`;
+        this.gameStatus = 'playing';
+        this.history = [];
+    }
+
+    /**
      * 检查指定位置是否有棋子
      */
     hasPieceAt(coord: Coordinate): boolean {

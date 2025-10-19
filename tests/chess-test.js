@@ -58,5 +58,13 @@ export function runTests() {
     testBasicMoves();
     testUndo();
     testCheckDetection();
+    // 简单的摆棋 API 测试
+    console.log('\n开始测试摆棋 setPieceAt/clearBoard...');
+    const p = new Position('9/9/9/9/9/9/9/9/9/9 w - - 0 1');
+    // 摆放红帅到宫外（这里只测试 API，不检查合法性逻辑，因为合法性在 UI 中判断）
+    p.setPieceAt(new Coordinate(0, 0), 'K');
+    console.log('摆放后FEN:', p.fen);
+    p.clearBoard();
+    console.log('清空后FEN:', p.fen);
     console.log('\n测试完成!');
 }

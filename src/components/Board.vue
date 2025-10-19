@@ -2,7 +2,7 @@
 import { ref, onMounted, reactive, computed, nextTick } from 'vue'
 import { Coordinate, drawChessBoard, getCrossIndexs, getCrossLineCoords } from '../ts/board.ts'
 import chess from './Chess.vue';
-import { Position } from '../ts/chess.ts';
+import { Position, Piece } from '../ts/chess.ts';
 
 defineProps({
     msg: String,
@@ -107,6 +107,8 @@ const gameStatusText = computed(() => {
 
 function handleSelectPiece(piece) {
     if (position.gameStatus !== 'playing') return;
+    // 摆棋模式下不处理选子与走子
+    if (isSetupMode.value) return;
 
     // 标注模式下的处理
     if (isAnnotationMode.value) {
@@ -194,6 +196,8 @@ function handleSelectPiece(piece) {
 function handleDragMove(event) {
     // 标注模式下不处理拖拽移动
     if (isAnnotationMode.value) return;
+    // 摆棋模式下不处理拖拽移动
+    if (isSetupMode.value) return;
     
     if (!selectedPiece.value) return;
 
@@ -687,6 +691,12 @@ function handleBoardClick(event) {
         return;
     }
     
+    // 摆棋模式：点击任意格进行摆放/清空
+    if (isSetupMode.value) {
+        handleSetupClick(clickedCoord);
+        return;
+    }
+
     // 正常游戏模式下的处理
     if (selectedPiece.value) {
         // 已选中棋子，尝试移动到点击位置
@@ -714,6 +724,111 @@ function handleBoardClick(event) {
             gameMessage.value = '非法移动';
         }
     }
+}
+
+// -------------------- 摆棋模式相关 --------------------
+const isSetupMode = ref(false);
+const setupSelectedCode = ref('R'); // 默认选中红车（大写=红，小写=黑）；使用 'EMPTY' 表示橡皮擦
+
+// 简易棋子选项（红黑双方）。使用 FEN 字符表示
+const piecePalette = [
+    { label: '红车', code: 'R' },
+    { label: '红马', code: 'N' },
+    { label: '红相', code: 'B' },
+    { label: '红仕', code: 'A' },
+    { label: '红帅', code: 'K' },
+    { label: '红炮', code: 'C' },
+    { label: '红兵', code: 'P' },
+    { label: '黑车', code: 'r' },
+    { label: '黑马', code: 'n' },
+    { label: '黑象', code: 'b' },
+    { label: '黑士', code: 'a' },
+    { label: '黑将', code: 'k' },
+    { label: '黑炮', code: 'c' },
+    { label: '黑卒', code: 'p' },
+    { label: '空', code: 'EMPTY' },
+];
+
+function makeIconPiece(code) {
+    if (code === 'EMPTY') return null;
+    const isRed = code === code.toUpperCase();
+    const side = isRed ? 'w' : 'b';
+    // 预览图以 (0,0) 位置 + size=40 渲染，中心点在 20,20
+    return new Piece(code, side, 0, 0);
+}
+
+function toggleSetupMode() {
+    isSetupMode.value = !isSetupMode.value;
+    // 进入/退出时清理选择与提示
+    if (selectedPiece.value) {
+        selectedPiece.value.toggleSelect();
+        selectedPiece.value = null;
+    }
+    reachableCoords.value = [];
+    if (isSetupMode.value) {
+        gameMessage.value = '已进入摆棋模式：选择棋子后点击棋盘摆放，选择“空”可清空格子';
+    } else {
+        gameMessage.value = '已退出摆棋模式，当前摆盘保留';
+    }
+}
+
+function clearBoardInSetup() {
+    if (!isSetupMode.value) return;
+    position.clearBoard();
+    renderKey.value++;
+}
+
+// 合法性辅助函数
+function inPalace(side, col, row) {
+    if (side === 'w') return col >= 3 && col <= 5 && row >= 7 && row <= 9;
+    return col >= 3 && col <= 5 && row >= 0 && row <= 2;
+}
+
+function elephantOwnSide(side, row) {
+    // 象/相不能过河
+    if (side === 'w') return row >= 5;
+    return row <= 4;
+}
+
+function isLegalPlacement(code, col, row) {
+    const isRed = code === code.toUpperCase();
+    const side = isRed ? 'w' : 'b';
+    const lower = code.toLowerCase();
+
+    switch (lower) {
+        case 'k':
+            return inPalace(side, col, row);
+        case 'a':
+            return inPalace(side, col, row);
+        case 'b':
+            return elephantOwnSide(side, row);
+        case 'p':
+            // 兵/卒：无限制地摆放在本盘任意处通常也是允许的；这里仅限制在棋盘内
+            return row >= 0 && row <= 9 && col >= 0 && col <= 8;
+        default:
+            // 车马炮不限；这里只做边界
+            return row >= 0 && row <= 9 && col >= 0 && col <= 8;
+    }
+}
+
+function handleSetupClick(coord) {
+    // 橡皮擦
+    if (setupSelectedCode.value === null || setupSelectedCode.value === 'EMPTY') {
+        position.setPieceAt(coord, null);
+        renderKey.value++;
+        return;
+    }
+
+    const code = setupSelectedCode.value;
+    // 简单合法性校验
+    if (!isLegalPlacement(code, coord.column, coord.row)) {
+        gameMessage.value = '此处不允许摆放该棋子（简易规则检查失败）';
+        return;
+    }
+
+    // 允许叠放覆盖：直接放置，若有同色或异色子直接替换
+    position.setPieceAt(coord, code);
+    renderKey.value++;
 }
 
 // 处理双击事件（用于位置标注）
@@ -1048,6 +1163,9 @@ function addArrowAnnotation(from, to, piece) {
         <div class="game-info">
             <h2>{{ gameStatusText }}</h2>
             <p v-if="gameMessage">{{ gameMessage }}</p>
+            <div class="setup-status" v-if="isSetupMode">
+                <span class="setup-indicator">🧩 摆棋模式</span>
+            </div>
             <div class="annotation-status" v-if="isAnnotationMode">
                 <span class="annotation-indicator">📝 标注模式</span>
                 <span class="annotation-count">位置标注: {{ annotations.length }} | 箭头标注: {{ annotationArrows.length }}</span>
@@ -1064,11 +1182,17 @@ function addArrowAnnotation(from, to, piece) {
                 >
                     {{ isAnnotationMode ? '退出标注模式' : '进入标注模式' }}
                 </button>
+                <button 
+                    @click="toggleSetupMode" 
+                    :class="['setup-button', { active: isSetupMode }]"
+                >
+                    {{ isSetupMode ? '退出摆棋模式' : '进入摆棋模式' }}
+                </button>
                 <button @click="exportBoardImage" class="export-button">导出棋局图片</button>
                 <button 
                     @click="undoMove" 
                     class="reset-button"
-                    :disabled="!(position.history && position.history.length) || isAnnotationMode"
+                    :disabled="!(position.history && position.history.length) || isAnnotationMode || isSetupMode"
                 >悔棋</button>
                     <button 
                         v-if="!isRecording" 
@@ -1088,10 +1212,43 @@ function addArrowAnnotation(from, to, piece) {
                         v-if="moveHistory.length > 0" 
                         @click="exportMoveAnimationGif" 
                         class="gif-button"
-                        :disabled="moveHistory.length === 0"
+                        :disabled="moveHistory.length === 0 || isSetupMode"
                     >
                         导出着法动画
                     </button>
+                <!-- 摆棋模式工具条 -->
+                <div class="setup-toolbar" v-if="isSetupMode">
+                    <div class="palette">
+                        <div class="palette-row">
+                            <div v-for="opt in piecePalette.slice(0,7)" :key="opt.code" class="palette-item" :class="{ selected: setupSelectedCode === opt.code }" @click="setupSelectedCode = opt.code">
+                                <svg class="icon-svg" width="40" height="40" viewBox="0 0 40 40">
+                                    <chess v-if="opt.code !== 'EMPTY'" :piece="makeIconPiece(opt.code)" :size="40" :current-player="'w'" :selected="false" :is-annotation-mode="false" />
+                                </svg>
+                                <input type="radio" name="setupPiece" :value="opt.code" v-model="setupSelectedCode" />
+                            </div>
+                        </div>
+                        <div class="palette-row">
+                            <div v-for="opt in piecePalette.slice(7,14)" :key="opt.code" class="palette-item" :class="{ selected: setupSelectedCode === opt.code }" @click="setupSelectedCode = opt.code">
+                                <svg class="icon-svg" width="40" height="40" viewBox="0 0 40 40">
+                                    <chess v-if="opt.code !== 'EMPTY'" :piece="makeIconPiece(opt.code)" :size="40" :current-player="'b'" :selected="false" :is-annotation-mode="false" />
+                                </svg>
+                                <input type="radio" name="setupPiece" :value="opt.code" v-model="setupSelectedCode" />
+                            </div>
+                        </div>
+                        <div class="palette-row">
+                            <div v-for="opt in piecePalette.slice(14)" :key="opt.code" class="palette-item" :class="{ selected: setupSelectedCode === opt.code }" @click="setupSelectedCode = opt.code">
+                                <svg class="icon-svg" width="40" height="40" viewBox="0 0 40 40">
+                                    <template v-if="opt.code === 'EMPTY'">
+                                        <circle cx="20" cy="20" r="14" fill="none" stroke="#c0c0c0" stroke-width="2" />
+                                        <circle cx="20" cy="20" r="10" fill="none" stroke="#e0e0e0" stroke-width="2" stroke-dasharray="4 3" />
+                                    </template>
+                                </svg>
+                                <input type="radio" name="setupPiece" :value="opt.code" v-model="setupSelectedCode" />
+                            </div>
+                        </div>
+                    </div>
+                    <button class="clear-board" @click="clearBoardInSetup">一键清空</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1174,7 +1331,7 @@ function addArrowAnnotation(from, to, piece) {
     100% { opacity: 1; }
 }
 
-.reset-button, .export-button, .record-button, .gif-button, .annotation-button {
+.reset-button, .export-button, .record-button, .gif-button, .annotation-button, .setup-button {
     background-color: #8B4513;
     color: white;
     border: none;
@@ -1256,6 +1413,78 @@ function addArrowAnnotation(from, to, piece) {
 .annotation-button.active:hover {
     background-color: #FF4500;
 }
+
+.setup-button {
+    background-color: #1e88e5;
+}
+.setup-button:hover { background-color: #1565c0; }
+.setup-button.active { background-color: #1976d2; }
+.setup-button.active:hover { background-color: #115293; }
+
+.setup-status {
+    margin: 10px 0;
+    padding: 8px 12px;
+    background-color: #e3f2fd;
+    border: 1px solid #90caf9;
+    border-radius: 5px;
+}
+.setup-indicator {
+    color: #197cdf;
+    font-weight: bold;
+}
+.setup-toolbar {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed #90caf9;
+    border-radius: 6px;
+    background: #f7fbff;
+}
+.palette {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+.palette-row {
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+    margin-bottom: 2px;
+}
+.palette-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 56px;
+    padding: 2px 2px;
+    cursor: pointer;
+    border: none;
+    background: none;
+    border-radius: 4px;
+    transition: outline .2s;
+}
+.palette-item.selected {
+    outline: 2px solid #1976d2;
+    outline-offset: 1px;
+}
+.palette-item input[type="radio"] {
+    margin-left: auto;
+    width: 16px;
+    height: 16px;
+}
+.icon-svg {
+    flex: 0 0 40px;
+    display: block;
+}
+.clear-board {
+    background: #e53935;
+    color: white;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.clear-board:hover { background: #c62828; }
 
 .chess-board {
     cursor: pointer;
