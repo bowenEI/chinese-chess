@@ -1,5 +1,5 @@
 <script setup>
-import ChessBoard from './components/BoardSvg.vue'
+import ChessBoard from './components/Board.vue'
 </script>
 
 <template>

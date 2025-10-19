@@ -1002,13 +1002,13 @@ function addArrowAnnotation(from, to, piece) {
                     v-for="(color, index) in annotationColorPalette"
                     :key="`arrowhead-${index}`"
                     :id="`arrowhead-${index}`"
-                    markerWidth="10"
-                    markerHeight="7"
-                    refX="9"
-                    refY="3.5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    refX="5"
+                    refY="3"
                     orient="auto"
                 >
-                    <polygon points="0 0, 10 3.5, 0 7" :fill="color" />
+                    <polygon points="0 0, 6 3, 0 6" :fill="color" />
                 </marker>
             </defs>
             <line
@@ -1016,8 +1016,8 @@ function addArrowAnnotation(from, to, piece) {
                 :key="`arrow-${index}`"
                 :x1="arrow.from.getX(gridSize) + Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.5"
                 :y1="arrow.from.getY(gridSize) + Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.5"
-                :x2="arrow.to.getX(gridSize) - Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
-                :y2="arrow.to.getY(gridSize) - Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.4"
+                :x2="arrow.to.getX(gridSize) - Math.cos(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.3"
+                :y2="arrow.to.getY(gridSize) - Math.sin(Math.atan2(arrow.to.getY(gridSize) - arrow.from.getY(gridSize), arrow.to.getX(gridSize) - arrow.from.getX(gridSize))) * gridSize * 0.3"
                 :stroke="getAnnotationColor(arrow.colorIndex)"
                 stroke-width="4"
                 stroke-linecap="round"

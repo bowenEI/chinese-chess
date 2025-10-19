@@ -59,7 +59,7 @@ src/
 ├── main.js                # 应用入口
 ├── style.css              # 全局样式
 ├── components/
-│   ├── BoardSvg.vue       # SVG棋盘组件（主要游戏界面）
+│   ├── Board.vue          # SVG棋盘组件（主要游戏界面）
 │   └── Chess.vue          # 棋子组件
 └── ts/
     ├── board.ts           # 棋盘相关逻辑
