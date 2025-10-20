@@ -93,6 +93,11 @@ function getPieceColor(side) {
     }
 }
 
+// 统一直角方框线宽（正常选择与标注起点使用同一逻辑）
+function getCornerStrokeWidth() {
+    return Math.max(2, gridSize.value * 0.06);
+}
+
 // 计算游戏状态消息
 const gameStatusText = computed(() => {
     switch (position.gameStatus) {
@@ -320,7 +325,7 @@ async function captureBoardAsImage(targetPosition = null, highlight = null) {
 
                     const color = highlight.side === 'w' ? '#cc3333' : '#333333';
                     const r = gridSize.value * 0.22;
-                    const strokeWidth = Math.max(2, gridSize.value * 0.06);
+                    const strokeWidth = Math.max(3, gridSize.value * 0.06);
 
                     const cx1 = highlight.from.getX(gridSize.value);
                     const cy1 = highlight.from.getY(gridSize.value);
@@ -1041,7 +1046,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
                     :y2="arrow.from.getY(gridSize) - gridSize * 0.45"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <line
@@ -1050,7 +1055,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) - gridSize * 0.45"
                     :y2="arrow.from.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <!-- 右上角 -->
@@ -1060,7 +1065,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
                     :y2="arrow.from.getY(gridSize) - gridSize * 0.45"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <line
@@ -1069,7 +1074,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) + gridSize * 0.45"
                     :y2="arrow.from.getY(gridSize) - gridSize * 0.45 + gridSize * 0.15"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <!-- 左下角 -->
@@ -1079,7 +1084,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) - gridSize * 0.45 + gridSize * 0.15"
                     :y2="arrow.from.getY(gridSize) + gridSize * 0.45"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <line
@@ -1088,7 +1093,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) - gridSize * 0.45"
                     :y2="arrow.from.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <!-- 右下角 -->
@@ -1098,7 +1103,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) + gridSize * 0.45 - gridSize * 0.15"
                     :y2="arrow.from.getY(gridSize) + gridSize * 0.45"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
                 <line
@@ -1107,7 +1112,7 @@ function addArrowAnnotation(from, to, piece) {
                     :x2="arrow.from.getX(gridSize) + gridSize * 0.45"
                     :y2="arrow.from.getY(gridSize) + gridSize * 0.45 - gridSize * 0.15"
                     :stroke="getAnnotationColor(arrow.colorIndex)"
-                    stroke-width="3"
+                    :stroke-width="getCornerStrokeWidth()"
                     stroke-linecap="round"
                 />
             </g>

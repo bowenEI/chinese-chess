@@ -30,6 +30,7 @@ function getColor(player: string) {
 const x = computed(() => piece.coord.getX(size.value));
 const y = computed(() => piece.coord.getY(size.value));
 const isSelected = computed(() => props.selected);
+const cornerStroke = computed(() => Math.max(2, size.value * 0.06));
 
 // 拖拽相关
 const dragging = ref(false);
@@ -83,7 +84,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) - outerRadius + size * 0.15"
                 :y2="(dragging ? dragY : y) - outerRadius"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             <line
@@ -92,7 +93,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) - outerRadius"
                 :y2="(dragging ? dragY : y) - outerRadius + size * 0.15"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             
@@ -103,7 +104,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) + outerRadius - size * 0.15"
                 :y2="(dragging ? dragY : y) - outerRadius"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             <line
@@ -112,7 +113,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) + outerRadius"
                 :y2="(dragging ? dragY : y) - outerRadius + size * 0.15"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             
@@ -123,7 +124,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) - outerRadius + size * 0.15"
                 :y2="(dragging ? dragY : y) + outerRadius"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             <line
@@ -132,7 +133,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) - outerRadius"
                 :y2="(dragging ? dragY : y) + outerRadius - size * 0.15"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             
@@ -143,7 +144,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) + outerRadius - size * 0.15"
                 :y2="(dragging ? dragY : y) + outerRadius"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
             <line
@@ -152,7 +153,7 @@ function onPointerUp(e: PointerEvent) {
                 :x2="(dragging ? dragX : x) + outerRadius"
                 :y2="(dragging ? dragY : y) + outerRadius - size * 0.15"
                 :stroke="getColor(piece.side)"
-                stroke-width="3"
+                :stroke-width="cornerStroke"
                 stroke-linecap="round"
             />
         </g>
